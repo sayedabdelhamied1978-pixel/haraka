@@ -96,6 +96,7 @@ input,select{background:var(--surface);border:1px solid var(--line);border-radiu
 #toast{position:fixed;inset-inline:0;bottom:calc(18px + env(safe-area-inset-bottom));display:flex;justify-content:center;pointer-events:none;z-index:40}
 #toast span{background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:6px;font-weight:500;box-shadow:0 4px 18px rgba(0,0,0,.25)}
 .printhead{display:none}
+.tbl td{white-space:nowrap}
 @media print{
   :root:not([data-print]){--bg:#fff;--surface:#fff;--surface-2:#f2f2f2;--ink:#000;--muted:#555;--line:#bbb;color-scheme:light}
   body{background:#fff!important;padding:0!important}
@@ -104,7 +105,7 @@ input,select{background:var(--surface);border:1px solid var(--line);border-radiu
   .tbl-wrap{overflow:visible}
   .panel,.kpi,.tbl tr{break-inside:avoid}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  @page{size:A4;margin:12mm}
+  @page{size:A4 landscape;margin:10mm}
 }
 </style>
 </head>
@@ -121,15 +122,50 @@ input,select{background:var(--surface);border:1px solid var(--line);border-radiu
 (function(){
 'use strict';
 var MONTHS=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
-var SEC={
-  diesel:{name:'السولار',icon:'⛽',color:'--c1'},
-  legumes:{name:'البقوليات',icon:'🫘',color:'--c2'},
-  tricycle:{name:'التروسيكل',icon:'🛺',color:'--c3'},
-  rental:{name:'السيارات الإيجار',icon:'🚚',color:'--c4'}
-};
 var SK=['diesel','legumes','tricycle','rental'];
 var LS='alpasha-haraka-entries-v1';
-
+/* each section = its own entry form + report, laid out like the department's monthly sheets */
+var SEC={
+ diesel:{name:'السولار',icon:'⛽',color:'--c1',btnNew:'تسجيل صرف سولار',btnRep:'نموذج صرف الشهر',title:'نموذج صرف السولار لحركة النقل',count:'عدد مرات الصرف',fo:'liters',
+  f:[
+   {k:'date',l:'التاريخ',t:'date',req:1,s:1},
+   {k:'time',l:'الوقت',t:'time'},
+   {k:'driver',l:'اسم السائق',req:1,list:1,keep:1,s:1},
+   {k:'liters',l:'السعة اللترية',t:'number',req:1,sum:1,u:'لتر',s:1},
+   {k:'meter',l:'العداد',t:'number'},
+   {k:'plate',l:'رقم السيارة',req:1,list:1,keep:1,s:1},
+   {k:'notes',l:'ملاحظات'}],
+  groups:[['plate','حسب السيارة'],['driver','حسب السائق']]},
+ legumes:{name:'البقوليات',icon:'🫘',color:'--c2',btnNew:'تسجيل حركة سيارة',btnRep:'متابعة الحركة اليومية',title:'متابعة حركة السيارات اليومية (بقوليات)',count:'عدد الحركات',fo:'item',
+  f:[
+   {k:'date',l:'التاريخ',t:'date',req:1,s:1},
+   {k:'driver',l:'السائق',req:1,list:1,keep:1,s:1},
+   {k:'rep',l:'المندوب',list:1,keep:1},
+   {k:'item',l:'الصنف',list:1,s:1},
+   {k:'weight',l:'الوزن بالطن',t:'number'},
+   {k:'dir',l:'صادر\\وارد',t:'select',opts:['صادر','وارد']},
+   {k:'client',l:'اسم العميل',list:1},
+   {k:'place',l:'مكان العميل',list:1},
+   {k:'tfrom',l:'الوقت من',t:'time'},
+   {k:'tto',l:'الوقت إلى',t:'time'},
+   {k:'freight',l:'النولون',t:'number',req:1,sum:1,u:'ج.م',s:1},
+   {k:'notes',l:'الملاحظات'}],
+  groups:[['driver','حسب السائق'],['item','حسب الصنف']]},
+ tricycle:{name:'التروسيكل',icon:'🛺',color:'--c3',btnNew:'تسجيل مشوار',btnRep:'متابعة الحركة',title:'متابعة حركة التروسيكل',count:'عدد المشاوير',fo:'place',
+  f:[
+   {k:'date',l:'التاريخ',t:'date',req:1,s:1},
+   {k:'driver',l:'اسم السائق',req:1,list:1,keep:1,s:1},
+   {k:'item',l:'الصنف',list:1},
+   {k:'place',l:'الجهة',req:1,list:1,s:1},
+   {k:'freight',l:'النولون',t:'number',req:1,sum:1,u:'ج.م',s:1}],
+  groups:[['driver','حسب السائق'],['place','حسب الجهة']]},
+ rental:{name:'السيارات الإيجار',icon:'🚚',color:'--c4',btnNew:'تسجيل يوم',btnRep:'كشف الشهر',title:'مكتب عربيات الإيجار',count:'عدد الأيام',fo:'cars',
+  f:[
+   {k:'date',l:'التاريخ',t:'date',req:1,s:1},
+   {k:'cars',l:'عدد العربيات',t:'number',req:1,sum:1,u:'عربية',s:1,keep:1},
+   {k:'notes',l:'ملاحظات'}],
+  groups:[]}
+};
 function pad(n){return String(n).padStart(2,'0')}
 function ymd(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
 var TODAY=ymd(new Date()),CUR=TODAY.slice(0,7);
@@ -144,9 +180,39 @@ function latin(s){return String(s).replace(/[٠-٩]/g,function(d){return d.charC
 function newId(){return 'e'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
 function secOf(e){return e.sec||'diesel'}
 
-var S={entries:[],view:'home',sec:'diesel',month:CUR,editing:null,confirmDel:null,ready:false,mode:'local',canWrite:true,canDl:false,formDate:TODAY};
+var S={entries:[],view:'home',sec:'diesel',month:CUR,editing:null,confirmDel:null,ready:false,mode:'local',canWrite:true,canDl:false,formDate:TODAY,keep:{}};
 var col=null;
-var sb=null,cloud={cfg:null,user:null,status:'',live:false,ch:null,last:0};
+var sb=null,cloud={cfg:null,user:null,status:'',live:false,ch:null,last:0,err:''};
+
+/* data helpers */
+function isMine(e){return e&&(e.cat==='fuel'||e.cat==='haraka')}
+function fuelAll(){return S.entries.filter(isMine)}
+/* old records (first version of the app) used qty/item for diesel */
+function val(e,k){
+  if(e[k]!=null&&e[k]!=='')return e[k];
+  if(e.cat==='fuel'&&secOf(e)==='diesel'){if(k==='liters')return e.qty;if(k==='plate')return e.item}
+  return '';
+}
+function secList(sec,m){return fuelAll().filter(function(e){return secOf(e)===sec&&(!m||String(e.date).slice(0,7)===m)}).sort(function(a,b){return a.date<b.date?1:a.date>b.date?-1:(b.ts||0)-(a.ts||0)})}
+function sumOf(list,k){return list.reduce(function(a,e){return a+(+val(e,k)||0)},0)}
+function sumFields(sec){return SEC[sec].f.filter(function(f){return f.sum})}
+function groupBy(list,key,sums){
+  var mp={},order=[];
+  list.forEach(function(e){
+    var kk=String(val(e,key)||'غير محدد').trim();var g=mp[kk];
+    if(!g){g=mp[kk]={name:kk,n:0,s:sums.map(function(){return 0})};order.push(kk)}
+    g.n++;sums.forEach(function(f,i){g.s[i]+=+val(e,f.k)||0});
+  });
+  return order.map(function(x){return mp[x]}).sort(function(a,b){return (b.s[0]||0)-(a.s[0]||0)||b.n-a.n});
+}
+function uniq(sec,k){var s={};secList(sec).forEach(function(e){var v=val(e,k);if(v!==''&&v!=null)s[String(v).trim()]=1});return Object.keys(s)}
+function dmy(s){return String(s).split('-').reverse().join('/')}
+function cell(e,f){
+  var v=val(e,f.k);if(v===''||v==null)return '—';
+  if(f.t==='date')return dmy(v);
+  if(f.t==='number')return money(v);
+  return esc(v);
+}
 
 /* storage (same collection as the old app, so previous fuel records still show under "السولار") */
 function loadLocal(){try{var r=localStorage.getItem(LS);return r?JSON.parse(r):[]}catch(e){return []}}
@@ -161,17 +227,6 @@ function delEntry(id){
   if(col)return col.doc(id).delete();
   S.entries=S.entries.filter(function(x){return x.id!==id});saveLocal();cloudQueue('del',id);return Promise.resolve();
 }
-
-/* data helpers */
-function fuelAll(){return S.entries.filter(function(e){return e.cat==='fuel'})}
-function secList(sec,m){return fuelAll().filter(function(e){return secOf(e)===sec&&(!m||e.date.slice(0,7)===m)}).sort(function(a,b){return a.date<b.date?1:a.date>b.date?-1:(b.ts||0)-(a.ts||0)})}
-function sum(list,f){return list.reduce(function(a,e){return a+(+e[f]||0)},0)}
-function groupBy(list,f){
-  var mp={};
-  list.forEach(function(e){var k=e[f]||'غير محدد';var g=mp[k]||(mp[k]={name:k,n:0,qty:0,amt:0});g.n++;g.qty+=+e.qty||0;g.amt+=+e.amount||0});
-  return Object.keys(mp).map(function(k){return mp[k]}).sort(function(a,b){return b.amt-a.amt});
-}
-function uniq(f){var s={};fuelAll().forEach(function(e){if(e[f])s[e[f]]=1});return Object.keys(s)}
 
 /* ui helpers */
 var toastT;
@@ -195,88 +250,96 @@ function style(sec){return '--c:var('+SEC[sec].color+')'}
 
 /* views */
 function viewHome(){
-  var m=CUR;
   var cards=SK.map(function(k){
-    var l=secList(k,m);
+    var sc=SEC[k],l=secList(k,CUR),f0=sumFields(k)[0];
     return '<section class="card" style="'+style(k)+'">'+
-      '<div class="head"><span class="ic">'+SEC[k].icon+'</span><div><h2>'+SEC[k].name+'</h2>'+
-      '<p class="stat num">'+(S.ready?(l.length+' حركة · '+money(sum(l,'amount'))+' ج.م هذا الشهر'):'جارٍ التحميل…')+'</p></div></div>'+
-      '<button class="big fill" data-act="entry" data-sec="'+k+'">＋ تسجيل جديد</button>'+
-      '<button class="big line" data-act="report" data-sec="'+k+'">📊 عرض التقارير</button></section>';
+      '<div class="head"><span class="ic">'+sc.icon+'</span><div><h2>'+sc.name+'</h2>'+
+      '<p class="stat num">'+(S.ready?(l.length+' سجل · '+money(sumOf(l,f0.k))+' '+f0.u+' هذا الشهر'):'جارٍ التحميل…')+'</p></div></div>'+
+      '<button class="big fill" data-act="entry" data-sec="'+k+'">＋ '+sc.btnNew+'</button>'+
+      '<button class="big line" data-act="report" data-sec="'+k+'">📊 '+sc.btnRep+'</button></section>';
   }).join('');
   return '<header class="top"><div><p class="eyebrow">شركة الباشا للاستيراد والتصدير والتوزيع</p><h1>سجل قسم الحركة</h1></div></header><div class="home">'+cards+'</div>'+toolsPanel();
 }
 
 function fld(id,label,inner,hint){return '<div class="field"><label for="'+id+'">'+label+'</label>'+inner+(hint?'<small>'+hint+'</small>':'')+'</div>'}
-function inp(id,type,val,extra){return '<input id="'+id+'" name="'+id+'" type="'+type+'" value="'+esc(val==null||val===0?'':val)+'" '+(extra||'')+'>'}
+
+function inputFor(f,e){
+  var id='f_'+f.k,v;
+  if(e)v=val(e,f.k);
+  else if(f.k==='date')v=S.formDate;
+  else if(f.keep&&S.keep[S.sec+'.'+f.k])v=S.keep[S.sec+'.'+f.k];
+  else v='';
+  if(f.t==='select')return '<select id="'+id+'" name="'+id+'"><option value="">— اختر —</option>'+f.opts.map(function(o){return '<option'+(o===v?' selected':'')+'>'+esc(o)+'</option>'}).join('')+'</select>';
+  var ex='';
+  if(f.t==='number')ex=' step="any" min="0" inputmode="decimal"';
+  if(f.list)ex+=' list="dl_'+f.k+'" autocomplete="off"';
+  return '<input id="'+id+'" name="'+id+'" type="'+(f.t||'text')+'" value="'+esc(v)+'"'+ex+'>';
+}
 
 function viewEntry(){
-  var k=S.sec,ed=S.editing;
-  if(!S.canWrite)return back(k,'تسجيل جديد')+'<div class="panel"><div class="empty">التسجيل غير متاح لهذا الحساب (صلاحية اطلاع فقط).</div></div>';
-  var g=function(f){return ed&&ed[f]!=null?ed[f]:''};
+  var k=S.sec,sc=SEC[k],ed=S.editing;
+  if(!S.canWrite)return back(k,sc.btnNew)+'<div class="panel"><div class="empty">التسجيل غير متاح لهذا الحساب (صلاحية اطلاع فقط).</div></div>';
   var recent=secList(k).slice(0,5);
-  return back(k,ed?'تعديل حركة':'تسجيل جديد')+
+  var dls=sc.f.filter(function(f){return f.list}).map(function(f){return '<datalist id="dl_'+f.k+'">'+uniq(k,f.k).map(function(x){return '<option value="'+esc(x)+'">'}).join('')+'</datalist>'}).join('');
+  return back(k,ed?'تعديل سجل':sc.btnNew)+
   '<section class="panel" style="'+style(k)+'"><form id="entryForm" novalidate><div class="form-grid">'+
-    fld('f_date','التاريخ',inp('f_date','date',ed?ed.date:S.formDate,'required'))+
-    fld('f_driver','اسم السائق',inp('f_driver','text',g('driver'),'list="dlDrv" autocomplete="off" placeholder="اسم السائق"'))+
-    fld('f_item','رقم السيارة',inp('f_item','text',g('item'),'list="dlVeh" autocomplete="off" placeholder="مثال: 1234 أ ب ج"'))+
-    fld('f_qty','كمية الديزل المعبأ (لتر)',inp('f_qty','number',g('qty'),'step="0.01" min="0" inputmode="decimal" placeholder="0"'))+
-    fld('f_amount','قيمة الديزل المعبأ (ج.م)',inp('f_amount','number',g('amount'),'step="0.01" min="0" inputmode="decimal" placeholder="0"'))+
+  sc.f.map(function(f){return fld('f_'+f.k,esc(f.l)+(f.req?' *':''),inputFor(f,ed))}).join('')+
   '</div><p class="err" id="formErr" role="alert"></p>'+
-  '<button class="btn primary big submit" type="submit" style="--c:var(--brand)">'+(ed?'حفظ التعديل':'تسجيل الحركة')+'</button></form>'+
-  '<datalist id="dlDrv">'+uniq('driver').map(function(x){return '<option value="'+esc(x)+'">'}).join('')+'</datalist>'+
-  '<datalist id="dlVeh">'+uniq('item').map(function(x){return '<option value="'+esc(x)+'">'}).join('')+'</datalist></section>'+
-  '<section class="panel" style="margin-top:16px"><div class="ph"><h2>آخر ما سُجّل في '+SEC[k].name+'</h2><button class="btn sm" data-act="report" data-sec="'+k+'">كل التقارير</button></div>'+
-  (recent.length?tableRows(recent,false):'<p class="muted">لم تُسجَّل حركات بعد.</p>')+'</section>';
+  '<button class="btn primary big submit" type="submit" style="--c:var(--brand)">'+(ed?'حفظ التعديل':'تسجيل')+'</button></form>'+dls+'</section>'+
+  '<section class="panel" style="margin-top:16px"><div class="ph"><h2>آخر ما سُجّل في '+sc.name+'</h2><button class="btn sm" data-act="report" data-sec="'+k+'">'+sc.btnRep+'</button></div>'+
+  (recent.length?tableRows(recent,false,true):'<p class="muted">لم تُسجَّل حركات بعد.</p>')+'</section>';
 }
 
 function back(k,title){
   return '<div class="pagebar" style="'+style(k)+'"><button class="btn" data-act="home">← الرئيسية</button><h1>'+SEC[k].icon+' '+SEC[k].name+' — '+title+'</h1></div>';
 }
 
-function tableRows(list,acts){
-  return '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>التاريخ</th><th>السائق</th><th>رقم السيارة</th><th class="n">اللترات</th><th class="n">القيمة</th>'+(acts?'<th class="noprint"></th>':'')+'</tr></thead><tbody>'+
-  list.map(function(e){
+function tableRows(list,acts,short){
+  var sc=SEC[S.sec],cols=sc.f.filter(function(f){return !short||f.s}),sums=cols.some(function(f){return f.sum})&&!short;
+  var h='<div class="tbl-wrap"><table class="tbl"><thead><tr>'+(short?'':'<th>م</th>')+
+    cols.map(function(c){return '<th'+(c.t==='number'?' class="n"':'')+'>'+esc(c.l)+'</th>'}).join('')+(acts?'<th class="noprint"></th>':'')+'</tr></thead><tbody>';
+  list.forEach(function(e,i){
     var a='';
     if(acts&&S.canWrite)a=S.confirmDel===e.id
       ?'<td class="noprint"><div class="acts"><button class="btn sm danger" data-act="delOk" data-id="'+e.id+'">تأكيد الحذف</button><button class="btn sm" data-act="delNo">إلغاء</button></div></td>'
       :'<td class="noprint"><div class="acts"><button class="btn sm" data-act="edit" data-id="'+e.id+'">تعديل</button><button class="btn sm" data-act="del" data-id="'+e.id+'">حذف</button></div></td>';
     else if(acts)a='<td class="noprint"></td>';
-    return '<tr><td>'+shortDay(e.date)+'</td><td>'+esc(e.driver||'—')+'</td><td>'+esc(e.item||'—')+'</td><td class="n">'+(e.qty?money(e.qty):'—')+'</td><td class="n">'+money(e.amount)+'</td>'+a+'</tr>';
-  }).join('')+'</tbody></table></div>';
+    h+='<tr>'+(short?'':'<td class="num">'+(i+1)+'</td>')+cols.map(function(c){return '<td'+(c.t==='number'?' class="n"':'')+'>'+cell(e,c)+'</td>'}).join('')+a+'</tr>';
+  });
+  h+='</tbody>';
+  if(sums)h+='<tfoot><tr><td>الإجمالي</td>'+cols.map(function(c){return '<td'+(c.t==='number'?' class="n"':'')+'>'+(c.sum?money(sumOf(list,c.k)):'')+'</td>'}).join('')+(acts?'<td class="noprint"></td>':'')+'</tr></tfoot>';
+  return h+'</table></div>';
 }
 
-function groupTable(gs,label,tq,ta){
+function groupTable(gs,label,sums){
   if(!gs.length)return '<p class="muted">لا توجد بيانات.</p>';
-  return '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>'+label+'</th><th class="n">المرات</th><th class="n">اللترات</th><th class="n">القيمة</th></tr></thead><tbody>'+
-  gs.map(function(g){return '<tr><td>'+esc(g.name)+'</td><td class="n">'+g.n+'</td><td class="n">'+money(g.qty)+'</td><td class="n">'+money(g.amt)+'</td></tr>'}).join('')+
-  '</tbody><tfoot><tr><td>الإجمالي</td><td class="n">'+gs.reduce(function(a,g){return a+g.n},0)+'</td><td class="n">'+money(tq)+'</td><td class="n">'+money(ta)+'</td></tr></tfoot></table></div>';
+  var tot=sums.map(function(f,i){return gs.reduce(function(a,g){return a+g.s[i]},0)});
+  return '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>'+label.replace('حسب ','')+'</th><th class="n">المرات</th>'+sums.map(function(f){return '<th class="n">'+esc(f.l)+'</th>'}).join('')+'</tr></thead><tbody>'+
+  gs.map(function(g){return '<tr><td>'+esc(g.name)+'</td><td class="n">'+g.n+'</td>'+g.s.map(function(x){return '<td class="n">'+money(x)+'</td>'}).join('')+'</tr>'}).join('')+
+  '</tbody><tfoot><tr><td>الإجمالي</td><td class="n">'+gs.reduce(function(a,g){return a+g.n},0)+'</td>'+tot.map(function(x){return '<td class="n">'+money(x)+'</td>'}).join('')+'</tr></tfoot></table></div>';
 }
 
 function monthOptions(){
-  var first=addMonth(CUR,-5);fuelAll().forEach(function(e){var k=e.date.slice(0,7);if(k<first)first=k});
+  var first=addMonth(CUR,-5);fuelAll().forEach(function(e){var k=String(e.date).slice(0,7);if(k<first)first=k});
   if(S.month<first)first=S.month;
   var out=[];for(var m=first;m<=CUR;m=addMonth(m,1))out.push(m);
   return out.reverse();
 }
 
 function viewReport(){
-  var k=S.sec,m=S.month,list=secList(k,m),tq=sum(list,'qty'),ta=sum(list,'amount');
-  var avg=tq>0?ta/tq:0;
-  return '<div class="printhead"><p class="eyebrow">شركة الباشا للاستيراد والتصدير والتوزيع — قسم الحركة</p><h2>تقرير '+SEC[k].name+' — '+monthLabel(m)+'</h2><p class="sub">تاريخ الطباعة: '+TODAY+'</p></div>'+back(k,'التقارير')+
+  var k=S.sec,sc=SEC[k],m=S.month,list=secList(k,m).slice().reverse(),sums=sumFields(k);
+  var kp='<div class="kpi main"><span class="l">'+sc.count+'</span><span class="v">'+list.length+'</span></div>'+
+    sums.map(function(f){return '<div class="kpi"><span class="l">إجمالي '+esc(f.l)+'</span><span class="v">'+money(sumOf(list,f.k))+' <small>'+f.u+'</small></span></div>'}).join('');
+  return '<div class="printhead"><p class="eyebrow">شركة الباشا للاستيراد والتصدير والتوزيع — قسم الحركة</p><h2>'+esc(sc.title)+' — '+monthLabel(m)+'</h2><p class="sub">تاريخ الطباعة: '+TODAY+'</p></div>'+back(k,sc.btnRep)+
   '<section class="panel" style="'+style(k)+'"><div class="ph"><div class="month-ctl"><button class="btn" data-act="prevMonth">الشهر السابق</button>'+
   '<select id="monthSel" aria-label="الشهر">'+monthOptions().map(function(x){return '<option value="'+x+'"'+(x===m?' selected':'')+'>'+monthLabel(x)+'</option>'}).join('')+'</select>'+
   '<button class="btn" data-act="nextMonth"'+(m>=CUR?' disabled':'')+'>الشهر التالي</button></div>'+
-  '<div class="acts">'+(S.canWrite?'<button class="btn primary" data-act="entry" data-sec="'+k+'">＋ تسجيل جديد</button>':'')+'<button class="btn" data-act="print">🖨 طباعة</button><button class="btn" data-act="xls">تصدير Excel</button><button class="btn" data-act="csv">تصدير CSV</button>'+'</div></div>'+
-  '<div class="kpis"><div class="kpi main"><span class="l">إجمالي قيمة الديزل</span><span class="v">'+money(ta)+' <small>ج.م</small></span></div>'+
-  '<div class="kpi"><span class="l">إجمالي اللترات</span><span class="v">'+money(tq)+' <small>لتر</small></span></div>'+
-  '<div class="kpi"><span class="l">عدد التعبئات</span><span class="v">'+list.length+'</span></div>'+
-  '<div class="kpi"><span class="l">متوسط سعر اللتر</span><span class="v">'+(avg?money(avg):'—')+' <small>ج.م</small></span></div></div></section>'+
+  '<div class="acts">'+(S.canWrite?'<button class="btn primary" data-act="entry" data-sec="'+k+'">＋ '+sc.btnNew+'</button>':'')+'<button class="btn" data-act="print">🖨 طباعة</button><button class="btn" data-act="xls">تصدير Excel</button><button class="btn" data-act="csv">تصدير CSV</button></div></div>'+
+  '<div class="kpis">'+kp+'</div></section>'+
   (list.length?
-  '<div class="two" style="margin-top:16px"><section class="panel"><div class="ph"><h2>حسب السيارة</h2></div>'+groupTable(groupBy(list,'item'),'رقم السيارة',tq,ta)+'</section>'+
-  '<section class="panel"><div class="ph"><h2>حسب السائق</h2></div>'+groupTable(groupBy(list,'driver'),'السائق',tq,ta)+'</section></div>'+
-  '<section class="panel" style="margin-top:16px"><div class="ph"><h2>سجل الحركات — '+monthLabel(m)+'</h2></div>'+tableRows(list,true)+'</section>'
-  :'<div class="panel" style="margin-top:16px"><div class="empty">لا توجد حركات في '+monthLabel(m)+'.</div></div>');
+   (sc.groups.length&&k!=='rental'?'<div class="two" style="margin-top:16px">'+sc.groups.map(function(g){return '<section class="panel"><div class="ph"><h2>'+g[1]+'</h2></div>'+groupTable(groupBy(list,g[0],sums),g[1],sums)+'</section>'}).join('')+'</div>':'')+
+   '<section class="panel" style="margin-top:16px"><div class="ph"><h2>'+esc(sc.title)+' — '+monthLabel(m)+'</h2></div>'+tableRows(list,true,false)+'</section>'
+  :'<div class="panel" style="margin-top:16px"><div class="empty">لا توجد سجلات في '+monthLabel(m)+'.</div></div>');
 }
 
 function banners(){
@@ -296,16 +359,17 @@ function go(v,sec){S.view=v;if(sec)S.sec=sec;S.confirmDel=null;render();window.s
 
 /* export / print / backup */
 function reportRows(){
-  var rows=[['التاريخ','القسم','السائق','رقم السيارة','اللترات','القيمة']];
-  secList(S.sec,S.month).slice().reverse().forEach(function(e){rows.push([e.date,SEC[S.sec].name,e.driver||'',e.item||'',e.qty||'',e.amount])});
+  var sc=SEC[S.sec],list=secList(S.sec,S.month).slice().reverse();
+  var rows=[['م'].concat(sc.f.map(function(f){return f.l}))];
+  list.forEach(function(e,i){rows.push([i+1].concat(sc.f.map(function(f){var v=val(e,f.k);return f.t==='date'&&v?dmy(v):v})))});
+  rows.push(['الإجمالي'].concat(sc.f.map(function(f){return f.sum?sumOf(list,f.k):''})));
   return rows;
 }
 function xlsHtml(){
-  var rows=reportRows(),k=S.sec,l=secList(k,S.month);
-  var h='<html dir="rtl"><head><meta charset="utf-8"></head><body><table border="1"><tr><th colspan="6">'+esc('سجل قسم الحركة — '+SEC[k].name+' — '+monthLabel(S.month))+'</th></tr>';
-  rows.forEach(function(r,i){var t=i===0?'th':'td';h+='<tr>'+r.map(function(c){return '<'+t+'>'+esc(c)+'</'+t+'>'}).join('')+'</tr>'});
-  h+='<tr><th colspan="4">الإجمالي</th><th>'+sum(l,'qty')+'</th><th>'+sum(l,'amount')+'</th></tr></table></body></html>';
-  return '\uFEFF'+h;
+  var rows=reportRows(),sc=SEC[S.sec];
+  var h='<html dir="rtl"><head><meta charset="utf-8"></head><body><table border="1"><tr><th colspan="'+rows[0].length+'">'+esc(sc.title+' — '+monthLabel(S.month))+'</th></tr>';
+  rows.forEach(function(r,i){var t=(i===0||i===rows.length-1)?'th':'td';h+='<tr>'+r.map(function(c){return '<'+t+'>'+esc(c)+'</'+t+'>'}).join('')+'</tr>'});
+  return '﻿'+h+'</table></body></html>';
 }
 function doPrint(){
   if(window.claude&&window.claude.use){
@@ -409,7 +473,7 @@ function cloudSync(){
       if(i==null){idx[r.id]=S.entries.length;S.entries.push(r.data);changed=true}
       else if((r.data.ts||0)>(S.entries[i].ts||0)){S.entries[i]=r.data;changed=true}
     });
-    S.entries.forEach(function(e){if(e.cat==='fuel'&&!remote[e.id]&&!q[e.id])q[e.id]='put'});
+    S.entries.forEach(function(e){if(isMine(e)&&!remote[e.id]&&!q[e.id])q[e.id]='put'});
     setQ(q);if(changed)saveLocal();
     cloud.last=Date.now();cloud.status='ok';
     return flushQ();
@@ -518,26 +582,30 @@ document.addEventListener('submit',function(ev){
   if(ev.target.id==='loginForm'){ev.preventDefault();var lf=new FormData(ev.target);cloudLogin((lf.get('em')||'').toString().trim(),(lf.get('pw')||'').toString());return}
   if(ev.target.id!=='entryForm')return;
   ev.preventDefault();
-  var fd=new FormData(ev.target),old=S.editing;
-  var g=function(n){return (fd.get(n)||'').toString().trim()};
-  var num=function(n){var x=parseFloat(latin(g(n)));return isNaN(x)?0:x};
-  var err=function(t){$('#formErr').textContent=t};
-  var qty=num('f_qty'),amount=Math.round(num('f_amount')*100)/100;
-  if(!g('f_date'))return err('اختر التاريخ.');
-  if(!g('f_driver'))return err('اكتب اسم السائق.');
-  if(!g('f_item'))return err('اكتب رقم السيارة.');
-  if(!(qty>0))return err('اكتب كمية الديزل المعبأ.');
-  if(!(amount>0))return err('اكتب قيمة الديزل المعبأ.');
-  var e=Object.assign({},old||{},{
-    id:old?old.id:newId(),date:g('f_date'),cat:'fuel',kind:'exp',sec:S.sec,amount:amount,item:g('f_item'),
-    type:'سولار',driver:g('f_driver'),qty:qty,price:Math.round(amount/qty*100)/100,ts:Date.now()
+  var fd=new FormData(ev.target),old=S.editing,sc=SEC[S.sec],vals={},msg='';
+  sc.f.forEach(function(f){
+    if(msg)return;
+    var raw=(fd.get('f_'+f.k)||'').toString().trim();
+    if(f.t==='number'){
+      if(raw===''){if(f.req){msg='اكتب '+f.l+'.';return}vals[f.k]='';return}
+      var n=parseFloat(latin(raw));
+      if(isNaN(n)||n<0){msg='قيمة غير صحيحة في '+f.l+'.';return}
+      if(f.req&&!(n>0)){msg='اكتب '+f.l+'.';return}
+      vals[f.k]=n;return;
+    }
+    if(f.req&&raw===''){msg=(f.t==='date'?'اختر ':'اكتب ')+f.l+'.';return}
+    vals[f.k]=raw;
   });
-  S.formDate=e.date;err('');
+  var errEl=$('#formErr');
+  if(msg){errEl.textContent=msg;return}
+  var e=Object.assign({},old||{},vals,{id:old?old.id:newId(),cat:'haraka',sec:S.sec,ts:Date.now()});
+  S.formDate=e.date;errEl.textContent='';
+  sc.f.forEach(function(f){if(f.keep&&vals[f.k])S.keep[S.sec+'.'+f.k]=vals[f.k]});
   var wasEdit=!!old;S.editing=null;
   putEntry(e).then(function(){
-    toast(wasEdit?'تم حفظ التعديل':'تم تسجيل الحركة');
-    if(wasEdit){S.month=e.date.slice(0,7);go('report',S.sec)}
-    else{render();var f=$('#f_driver');if(f)f.focus()}
+    toast(wasEdit?'تم حفظ التعديل':'تم التسجيل');
+    if(wasEdit){S.month=String(e.date).slice(0,7);go('report',S.sec)}
+    else{render();var el=$('#f_'+sc.fo);if(el)el.focus()}
   },function(){toast('تعذّر الحفظ، حاول مرة أخرى')});
 });
 
