@@ -1,3 +1,1 @@
-// املأ السطرين مرة واحدة بعد إنشاء مشروع Supabase، وسيعمل التطبيق مباشرة على كل الأجهزة.
-// (Project URL و anon public key من Project Settings ← API). المفتاح العام آمن بفضل صلاحيات قاعدة البيانات.
-window.HARAKA_CFG={url:"",key:""};
+window.HARAKA_CFG={url:"https://ankgjmyczuchxgjpsihq.supabase.co",key:"sb_publishable_9cTBnnHhD6t4K2ToFbYdfw_uC8NQ58R"};
